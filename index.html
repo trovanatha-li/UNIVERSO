@@ -1,0 +1,2467 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>LABORATÓRIO — Galeria Virtual de Arte Contemporânea</title>
+
+  <!-- Tipografia Editorial e Arquitetônica (Google Fonts) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500&display=swap" rel="stylesheet" />
+
+  <!-- Import Map para Three.js via CDN confiável -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      --bg-paper: #f5f2eb;
+      --bg-paper-translucent: rgba(245, 242, 235, 0.88);
+      --ink-primary: #1c1b19;
+      --ink-secondary: #5c5852;
+      --ink-muted: #8a847b;
+      --border-hairline: rgba(28, 27, 25, 0.14);
+      --accent-warm: #8c6d46;
+      --font-serif: 'Cormorant Garamond', Georgia, serif;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #cfc9be;
+      font-family: var(--font-sans);
+      color: var(--ink-primary);
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      cursor: grab;
+    }
+
+    #canvas-container.dragging {
+      cursor: grabbing;
+    }
+
+    #canvas-container.pointer-hover {
+      cursor: pointer;
+    }
+
+    /* HUD Minimalista Superior Esquerdo */
+    .hud-header {
+      position: fixed;
+      top: 28px;
+      left: 32px;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: opacity 0.4s ease;
+    }
+
+    .hud-brand {
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      color: var(--ink-primary);
+    }
+
+    .hud-subtitle {
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: 15px;
+      font-weight: 400;
+      color: var(--ink-secondary);
+      letter-spacing: 0.02em;
+    }
+
+    /* Mira Central Minimalista */
+    .reticle-wrapper {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 12;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      transition: opacity 0.3s ease;
+    }
+
+    .reticle-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background-color: rgba(28, 27, 25, 0.55);
+      box-shadow: 0 0 0 1px rgba(245, 242, 235, 0.65);
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+                  background-color 0.25s ease,
+                  box-shadow 0.25s ease;
+    }
+
+    .reticle-wrapper.active .reticle-dot {
+      transform: scale(2.4);
+      background-color: rgba(245, 242, 235, 0.95);
+      box-shadow: 0 0 0 1.5px rgba(28, 27, 25, 0.85), 0 4px 12px rgba(0, 0, 0, 0.15);
+    }
+
+    .reticle-label {
+      font-family: var(--font-sans);
+      font-size: 11px;
+      font-weight: 400;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--ink-primary);
+      background: var(--bg-paper-translucent);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      padding: 6px 12px;
+      border-radius: 2px;
+      border: 1px solid var(--border-hairline);
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      white-space: nowrap;
+    }
+
+    .reticle-wrapper.active .reticle-label {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Barra de Orientação Inferior */
+    .hud-controls {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      padding: 9px 18px;
+      background: rgba(245, 242, 235, 0.72);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--border-hairline);
+      border-radius: 3px;
+      font-size: 11.5px;
+      color: var(--ink-secondary);
+      letter-spacing: 0.03em;
+      pointer-events: none;
+      transition: opacity 0.4s ease;
+      white-space: nowrap;
+    }
+
+    .hud-control-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .kbd {
+      font-family: var(--font-sans);
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      color: var(--ink-primary);
+      background: rgba(28, 27, 25, 0.06);
+      border: 1px solid rgba(28, 27, 25, 0.14);
+      padding: 2px 6px;
+      border-radius: 2px;
+    }
+
+    .hud-divider {
+      width: 1px;
+      height: 12px;
+      background: var(--border-hairline);
+    }
+
+    /* Botão Discreto "Voltar ao centro" */
+    .btn-recenter {
+      position: fixed;
+      top: 28px;
+      right: 32px;
+      z-index: 15;
+      background: rgba(245, 242, 235, 0.78);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--border-hairline);
+      border-radius: 3px;
+      padding: 9px 14px;
+      font-family: var(--font-sans);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--ink-primary);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: background-color 0.25s ease, border-color 0.25s ease, transform 0.2s ease;
+    }
+
+    .btn-recenter:hover {
+      background: rgba(245, 242, 235, 0.96);
+      border-color: rgba(28, 27, 25, 0.35);
+    }
+
+    .btn-recenter:active {
+      transform: scale(0.97);
+    }
+
+    /* Controles Touch / Mobile */
+    .mobile-joystick-zone {
+      position: fixed;
+      bottom: 28px;
+      left: 28px;
+      width: 112px;
+      height: 112px;
+      z-index: 15;
+      display: none;
+      touch-action: none;
+    }
+
+    .joystick-base {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      background: rgba(245, 242, 235, 0.45);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      border: 1px solid rgba(28, 27, 25, 0.18);
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .joystick-knob {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: rgba(28, 27, 25, 0.72);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      position: absolute;
+      transform: translate(0px, 0px);
+      transition: transform 0.06s linear;
+    }
+
+    .mobile-hint {
+      position: fixed;
+      bottom: 28px;
+      right: 24px;
+      z-index: 10;
+      display: none;
+      font-size: 11px;
+      color: var(--ink-secondary);
+      background: rgba(245, 242, 235, 0.75);
+      backdrop-filter: blur(8px);
+      padding: 8px 12px;
+      border-radius: 3px;
+      border: 1px solid var(--border-hairline);
+      pointer-events: none;
+      text-align: right;
+      line-height: 1.4;
+    }
+
+    /* Painel Editorial Flutuante */
+    .editorial-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: rgba(24, 23, 20, 0.42);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .editorial-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .editorial-modal {
+      width: 100%;
+      max-width: 1020px;
+      max-height: 90vh;
+      background-color: var(--bg-paper);
+      color: var(--ink-primary);
+      border: 1px solid rgba(28, 27, 25, 0.12);
+      border-radius: 2px;
+      box-shadow: 0 28px 70px rgba(15, 14, 12, 0.24);
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      overflow: hidden;
+      transform: translateY(16px) scale(0.985);
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+      position: relative;
+    }
+
+    .editorial-backdrop.open .editorial-modal {
+      transform: translateY(0) scale(1);
+    }
+
+    /* Coluna Esquerda: Visualização da Pintura */
+    .editorial-artwork-stage {
+      background-color: #ebe6dc;
+      padding: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-right: 1px solid var(--border-hairline);
+      position: relative;
+    }
+
+    .editorial-frame {
+      width: 100%;
+      max-width: 410px;
+      aspect-ratio: 1 / 1;
+      background: #dfd9ce;
+      padding: 8px;
+      border: 1px solid rgba(28, 27, 25, 0.18);
+      box-shadow: 0 18px 40px rgba(28, 27, 25, 0.14),
+                  0 2px 6px rgba(28, 27, 25, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: aspect-ratio 0.3s ease, max-width 0.3s ease, opacity 0.3s ease;
+    }
+
+    .editorial-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    /* Coluna Direita: Ficha Técnica e Texto Curatorial */
+    .editorial-content {
+      padding: 48px 48px 40px 48px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow-y: auto;
+      user-select: text;
+    }
+
+    .editorial-top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 32px;
+    }
+
+    .editorial-index {
+      font-family: var(--font-sans);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+    }
+
+    .btn-close-editorial {
+      background: transparent;
+      border: 1px solid var(--border-hairline);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      padding: 7px 14px;
+      border-radius: 2px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: background-color 0.2s ease, border-color 0.2s ease;
+    }
+
+    .btn-close-editorial:hover {
+      background-color: rgba(28, 27, 25, 0.05);
+      border-color: rgba(28, 27, 25, 0.35);
+    }
+
+    .editorial-title {
+      font-family: var(--font-serif);
+      font-size: clamp(28px, 3vw, 38px);
+      font-weight: 400;
+      line-height: 1.15;
+      color: var(--ink-primary);
+      margin-bottom: 24px;
+      letter-spacing: -0.01em;
+    }
+
+    .editorial-meta {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      padding: 18px 0;
+      border-top: 1px solid var(--border-hairline);
+      border-bottom: 1px solid var(--border-hairline);
+      margin-bottom: 26px;
+    }
+
+    .meta-block {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .meta-label {
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+    }
+
+    .meta-value {
+      font-size: 13.5px;
+      font-weight: 400;
+      color: var(--ink-primary);
+    }
+
+    .editorial-description {
+      font-family: var(--font-sans);
+      font-size: 14.5px;
+      font-weight: 300;
+      line-height: 1.75;
+      color: var(--ink-secondary);
+      margin-bottom: 36px;
+    }
+
+    .editorial-footer-nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 18px;
+      border-top: 1px solid var(--border-hairline);
+    }
+
+    .btn-nav-obra {
+      background: none;
+      border: none;
+      font-family: var(--font-sans);
+      font-size: 11.5px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      padding: 6px 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: color 0.2s ease;
+    }
+
+    .btn-nav-obra:hover {
+      color: var(--ink-primary);
+    }
+
+    .gallery-signature {
+      font-size: 10px;
+      letter-spacing: 0.24em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+    }
+
+    /* Responsividade */
+    @media (max-width: 860px) {
+      .editorial-modal {
+        grid-template-columns: 1fr;
+        max-height: 92vh;
+      }
+
+      .editorial-artwork-stage {
+        padding: 28px 24px;
+        border-right: none;
+        border-bottom: 1px solid var(--border-hairline);
+      }
+
+      .editorial-frame {
+        max-width: 260px;
+      }
+
+      .editorial-content {
+        padding: 28px 24px 24px 24px;
+      }
+
+      .editorial-top-bar {
+        margin-bottom: 20px;
+      }
+
+      .hud-header {
+        top: 20px;
+        left: 20px;
+      }
+
+      .btn-recenter {
+        top: 20px;
+        right: 20px;
+        padding: 8px 12px;
+        font-size: 10.5px;
+      }
+    }
+
+    @media (hover: none) and (pointer: coarse), (max-width: 768px) {
+      .hud-controls {
+        display: none;
+      }
+
+      .mobile-joystick-zone {
+        display: block;
+      }
+
+      .mobile-hint {
+        display: block;
+      }
+
+      .reticle-wrapper {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Container WebGL 3D -->
+  <div id="canvas-container" aria-label="Galeria Virtual 3D Laboratório"></div>
+
+  <!-- Identidade Discreta no Espaço -->
+  <header class="hud-header" id="hud-header">
+    <div class="hud-brand">LABORATÓRIO</div>
+    <div class="hud-subtitle">Experimentos Gráficos</div>
+  </header>
+
+  <!-- Botão de Comando: Voltar ao Centro das Obras -->
+  <button type="button" class="btn-recenter" id="btn-recenter" title="Retornar ao ponto central de observação das obras (Tecla R)">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="3"></circle>
+      <path d="M12 2v4M12 18v4M2 12h4M18 12h4"></path>
+    </svg>
+    <span>Voltar ao centro</span>
+  </button>
+
+  <!-- Mira Central Minimalista -->
+  <div class="reticle-wrapper" id="reticle">
+    <div class="reticle-dot"></div>
+    <div class="reticle-label" id="reticle-label">01 — Ver ficha técnica</div>
+  </div>
+
+  <!-- Instruções Discretas Desktop -->
+  <div class="hud-controls" id="hud-controls">
+    <div class="hud-control-item"><span class="kbd">W A S D</span> Caminhar</div>
+    <div class="hud-divider"></div>
+    <div class="hud-control-item"><span class="kbd">Mouse</span> Olhar</div>
+    <div class="hud-divider"></div>
+    <div class="hud-control-item"><span class="kbd">Clique</span> Observar obra</div>
+    <div class="hud-divider"></div>
+    <div class="hud-control-item"><span class="kbd">R</span> Centralizar</div>
+    <div class="hud-divider"></div>
+    <div class="hud-control-item"><span class="kbd">ESC</span> Liberar cursor</div>
+  </div>
+
+  <!-- Controles Touch para Mobile/Tablet -->
+  <div class="mobile-joystick-zone" id="joystick-zone" aria-label="Controle de movimento">
+    <div class="joystick-base" id="joystick-base">
+      <div class="joystick-knob" id="joystick-knob"></div>
+    </div>
+  </div>
+  <div class="mobile-hint" id="mobile-hint">
+    Arraste a tela para olhar<br/>Toque na pintura para abrir
+  </div>
+
+  <!-- Painel Editorial Flutuante -->
+  <div class="editorial-backdrop" id="editorial-backdrop" role="dialog" aria-modal="true" aria-labelledby="editorial-title">
+    <article class="editorial-modal">
+      <div class="editorial-artwork-stage">
+        <div class="editorial-frame">
+          <img id="editorial-image" src="" alt="Visualização da obra selecionada" />
+        </div>
+      </div>
+
+      <div class="editorial-content">
+        <div>
+          <div class="editorial-top-bar">
+            <span class="editorial-index" id="editorial-index">OBRA 01 / 03</span>
+            <button type="button" class="btn-close-editorial" id="btn-close-editorial" aria-label="Fechar ficha técnica">
+              <span>Fechar</span>
+              <span aria-hidden="true">×</span>
+            </button>
+          </div>
+
+          <h2 class="editorial-title" id="editorial-title">Título da obra</h2>
+
+          <div class="editorial-meta">
+            <div class="meta-block">
+              <span class="meta-label">Técnica</span>
+              <span class="meta-value" id="editorial-tecnica">Técnica utilizada</span>
+            </div>
+            <div class="meta-block">
+              <span class="meta-label">Ano</span>
+              <span class="meta-value" id="editorial-ano">Ano de produção</span>
+            </div>
+          </div>
+
+          <p class="editorial-description" id="editorial-descricao">
+            Texto sobre a obra.
+          </p>
+        </div>
+
+        <div class="editorial-footer-nav">
+          <button type="button" class="btn-nav-obra" id="btn-prev-obra">← Anterior</button>
+          <span class="gallery-signature">LABORATÓRIO — EXPERIMENTOS GRÁFICOS</span>
+          <button type="button" class="btn-nav-obra" id="btn-next-obra">Próxima →</button>
+        </div>
+      </div>
+    </article>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+
+    /**
+     * ============================================================================
+     * 1. ESTRUTURA DE DADOS EDITÁVEL (INDEPENDENTE DA INTERFACE)
+     * ============================================================================
+     */
+    const OBRAS_DATA = [
+      {
+        id: "obra-01",
+        numero: "01",
+        titulo: "Jurema",
+        tecnica: "Giz oleoso",
+        ano: "2026",
+        descricao: "Pintura realizada com giz de óleo, esta obra integra uma coleção de três trabalhos voltados à moda e à identidade feminina. Jurema representa a autenticidade feminina a partir da vivência da mulher negra, evidenciando a moda como uma forma de expressão e como um corpo no mundo.",
+        imagemUrl: "https://lh3.googleusercontent.com/d/1I0cDsEvRGPtlxeUuG_4nglVdYolQLFv2"
+      },
+      {
+        id: "obra-02",
+        numero: "02",
+        titulo: "Coleção",
+        tecnica: "Colagem",
+        ano: "2026",
+        descricao: "Coleção é uma obra realizada a partir da técnica de colagem e integra um conjunto de três trabalhos voltados à moda e à identidade feminina. A obra representa o poder de criar a partir da própria identidade e daquilo que se é. Propõe uma reflexão sobre o direito à criação livre, sem exclusões ou limitações, reivindicando um espaço onde todas as identidades possam criar, existir e se expressar.",
+        imagemUrl: "https://lh3.googleusercontent.com/d/1BKi5Ex-t3S84rnMOqyP86Ez8ZxzgqPoZ"
+      },
+      {
+        id: "obra-03",
+        numero: "03",
+        titulo: "Flor do Gueto",
+        tecnica: "Pintura a guache",
+        ano: "2026",
+        descricao: "Pintura realizada com tinta guache, esta obra integra uma coleção de três trabalhos voltados à moda e à identidade feminina. Flor do Gueto representa a essência da mulher que, mesmo diante das adversidades, segue seu caminho pelo mundo. Das mulheres que, dentro de seus lares, constroem mundos, àquelas que, nas ruas, cuidam e transformam o mundo ao seu redor. A obra fala sobre mulheres que, mesmo em meio ao caos, encontram maneiras de florescer.",
+        imagemUrl: "https://lh3.googleusercontent.com/d/1lLSMnihS_9pgSbCIzYX917D3yJBN4_2u"
+      }
+    ];
+
+    /**
+     * Dados institucionais e biografia exibidos na parede sob o título LABORATÓRIO.
+     */
+    const ARTISTA_DATA = {
+      titulo: "LABORATÓRIO",
+      subtitulo: "EXPERIMENTOS GRÁFICOS",
+      artista: "Nathali Trova da Silva",
+      biografia: "Nathali Trova da Silva é artista e estudante de Design Gráfico, formada em Moda. Nascida e criada em Cidade Tiradentes, na Zona Leste de São Paulo, carrega em sua produção referências da periferia e das diferentes manifestações da cultura visual. Seu trabalho nasce do encontro entre moda, design e identidade. Nathali busca unir suas vivências, referências e experiências em diferentes linguagens artísticas, explorando possibilidades de criação que traduzam quem é e a maneira como enxerga o mundo. Interessada nas relações entre corpo, cultura e expressão, encontra na arte um espaço para experimentar, questionar e construir narrativas a partir de sua própria identidade."
+    };
+
+    /**
+     * ============================================================================
+     * 2. CONFIGURAÇÕES ARQUITETÔNICAS DO SALÃO EXPOSITIVO
+     * ============================================================================
+     */
+    const GALLERY_CONFIG = {
+      width: 18.0,
+      depth: 22.0,
+      height: 5.4,
+      eyeHeight: 1.65,
+      artworkSize: 1.05,
+      artworkDepth: 0.045,
+      panelWidth: 1.95,
+      panelHeight: 3.15,
+      panelDepth: 0.12,
+      panelBottomY: 0.52,
+      panelSpacing: 2.85,
+      artworkZ: -2.2,
+      spawnPos: new THREE.Vector3(0, 1.65, 5.4)
+    };
+
+    // Paleta museográfica dos 3 painéis verticais suspensos (Rosa Queimado Claro)
+    const PANEL_PALETTE = [
+      { name: "Rosa Queimado Claro I", hex: '#cf959d', labelBg: 0x4f3136, labelText: "#fbf4f5" },
+      { name: "Rosa Queimado Claro II", hex: '#d69da5', labelBg: 0x4f3136, labelText: "#fbf4f5" },
+      { name: "Rosa Queimado Claro III", hex: '#c88d95', labelBg: 0x4f3136, labelText: "#fbf4f5" }
+    ];
+
+    /**
+     * ============================================================================
+     * 3. GERADORES DE TEXTURAS PROCEDURAIS (CIMENTO QUEIMADO, LINHO, TIPOGRAFIA)
+     * ============================================================================
+     */
+    function createPlasterTextures(baseHex = '#cf959d', variation = 14, repeatX = 2, repeatY = 2) {
+      const size = 1024;
+      const baseColor = new THREE.Color(baseHex);
+      const rBase = Math.round(baseColor.r * 255);
+      const gBase = Math.round(baseColor.g * 255);
+      const bBase = Math.round(baseColor.b * 255);
+
+      const diffCanvas = document.createElement('canvas');
+      diffCanvas.width = size;
+      diffCanvas.height = size;
+      const dCtx = diffCanvas.getContext('2d');
+
+      dCtx.fillStyle = baseHex;
+      dCtx.fillRect(0, 0, size, size);
+
+      for (let i = 0; i < 480; i++) {
+        const x = Math.random() * size;
+        const y = Math.random() * size;
+        const r = 35 + Math.random() * 145;
+        const grad = dCtx.createRadialGradient(x, y, 0, x, y, r);
+        const delta = Math.random() > 0.5 ? variation : -variation;
+        const cR = Math.min(255, Math.max(0, rBase + delta));
+        const cG = Math.min(255, Math.max(0, gBase + delta));
+        const cB = Math.min(255, Math.max(0, bBase + delta));
+        grad.addColorStop(0, `rgba(${cR}, ${cG}, ${cB}, 0.11)`);
+        grad.addColorStop(1, `rgba(${rBase}, ${gBase}, ${bBase}, 0)`);
+        dCtx.fillStyle = grad;
+        dCtx.beginPath();
+        dCtx.arc(x, y, r, 0, Math.PI * 2);
+        dCtx.fill();
+      }
+
+      const imgData = dCtx.getImageData(0, 0, size, size);
+      const data = imgData.data;
+      for (let i = 0; i < data.length; i += 4) {
+        const grain = (Math.random() - 0.5) * 9;
+        data[i] = Math.min(255, Math.max(0, data[i] + grain));
+        data[i + 1] = Math.min(255, Math.max(0, data[i + 1] + grain));
+        data[i + 2] = Math.min(255, Math.max(0, data[i + 2] + grain));
+      }
+      dCtx.putImageData(imgData, 0, 0);
+
+      const map = new THREE.CanvasTexture(diffCanvas);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      map.repeat.set(repeatX, repeatY);
+      map.anisotropy = 8;
+      return map;
+    }
+
+    function createFloorTextures() {
+      const size = 1024;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#8aa5b8';
+      ctx.fillRect(0, 0, size, size);
+
+      for (let i = 0; i < 640; i++) {
+        const x = Math.random() * size;
+        const y = Math.random() * size;
+        const r = 30 + Math.random() * 145;
+        const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
+        const variant = Math.random();
+        let tone = 'rgba(164, 189, 206, 0.10)';
+        if (variant < 0.38) {
+          tone = 'rgba(105, 134, 155, 0.11)';
+        } else if (variant < 0.72) {
+          tone = 'rgba(128, 156, 176, 0.09)';
+        }
+        grad.addColorStop(0, tone);
+        grad.addColorStop(1, 'rgba(138, 165, 184, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      for (let i = 0; i < 95; i++) {
+        ctx.strokeStyle = Math.random() > 0.5 ? 'rgba(88, 115, 135, 0.07)' : 'rgba(185, 206, 220, 0.07)';
+        ctx.lineWidth = 1 + Math.random() * 2.5;
+        ctx.beginPath();
+        let sx = Math.random() * size;
+        let sy = Math.random() * size;
+        ctx.moveTo(sx, sy);
+        for (let s = 0; s < 4; s++) {
+          sx += (Math.random() - 0.5) * 140;
+          sy += (Math.random() - 0.5) * 140;
+          ctx.lineTo(sx, sy);
+        }
+        ctx.stroke();
+      }
+
+      const imgData = ctx.getImageData(0, 0, size, size);
+      const data = imgData.data;
+      for (let i = 0; i < data.length; i += 4) {
+        const n = (Math.random() - 0.5) * 10;
+        data[i] = Math.min(255, Math.max(0, data[i] + n));
+        data[i + 1] = Math.min(255, Math.max(0, data[i + 1] + n));
+        data[i + 2] = Math.min(255, Math.max(0, data[i + 2] + n));
+      }
+      ctx.putImageData(imgData, 0, 0);
+
+      ctx.strokeStyle = 'rgba(54, 74, 89, 0.22)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(size, 0);
+      ctx.moveTo(0, size / 2);
+      ctx.lineTo(size, size / 2);
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, size);
+      ctx.moveTo(size / 2, 0);
+      ctx.lineTo(size / 2, size);
+      ctx.stroke();
+
+      const roughCanvas = document.createElement('canvas');
+      roughCanvas.width = size;
+      roughCanvas.height = size;
+      const rCtx = roughCanvas.getContext('2d');
+      rCtx.fillStyle = '#737373';
+      rCtx.fillRect(0, 0, size, size);
+
+      for (let i = 0; i < 400; i++) {
+        const x = Math.random() * size;
+        const y = Math.random() * size;
+        const r = 35 + Math.random() * 140;
+        const grad = rCtx.createRadialGradient(x, y, 0, x, y, r);
+        grad.addColorStop(0, Math.random() > 0.5 ? 'rgba(55, 55, 55, 0.16)' : 'rgba(155, 155, 155, 0.16)');
+        grad.addColorStop(1, 'rgba(115, 115, 115, 0)');
+        rCtx.fillStyle = grad;
+        rCtx.beginPath();
+        rCtx.arc(x, y, r, 0, Math.PI * 2);
+        rCtx.fill();
+      }
+
+      const map = new THREE.CanvasTexture(canvas);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      map.repeat.set(4, 5);
+      map.anisotropy = 8;
+
+      const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+      roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
+      roughnessMap.repeat.set(4, 5);
+      roughnessMap.anisotropy = 8;
+
+      return { map, roughnessMap };
+    }
+
+    function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight) {
+      const words = text.split(' ');
+      let line = '';
+      let currentY = y;
+
+      for (let n = 0; n < words.length; n++) {
+        const testLine = line + words[n] + ' ';
+        const metrics = ctx.measureText(testLine);
+        if (metrics.width > maxWidth && n > 0) {
+          ctx.fillText(line.trim(), x, currentY);
+          line = words[n] + ' ';
+          currentY += lineHeight;
+        } else {
+          line = testLine;
+        }
+      }
+      ctx.fillText(line.trim(), x, currentY);
+    }
+
+    function createWallSignTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 2048;
+      canvas.height = 1152;
+      const ctx = canvas.getContext('2d');
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      ctx.font = '500 84px Inter, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      ctx.fillStyle = 'rgba(18, 30, 42, 0.25)';
+      ctx.fillText('L A B O R A T Ó R I O', canvas.width / 2 + 2, 133);
+      ctx.fillStyle = '#f8f6f1';
+      ctx.fillText('L A B O R A T Ó R I O', canvas.width / 2, 130);
+
+      ctx.font = '400 28px Inter, -apple-system, sans-serif';
+      ctx.fillStyle = 'rgba(248, 246, 241, 0.88)';
+      ctx.fillText('E X P E R I M E N T O S   G R Á F I C O S', canvas.width / 2, 204);
+
+      ctx.strokeStyle = 'rgba(248, 246, 241, 0.42)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(canvas.width / 2 - 420, 264);
+      ctx.lineTo(canvas.width / 2 + 420, 264);
+      ctx.stroke();
+
+      ctx.font = '500 22px Inter, -apple-system, sans-serif';
+      ctx.fillStyle = 'rgba(248, 246, 241, 0.72)';
+      ctx.fillText('S O B R E   A   A R T I S T A', canvas.width / 2, 326);
+
+      ctx.font = '500 40px Inter, -apple-system, sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(ARTISTA_DATA.artista.toUpperCase(), canvas.width / 2, 384);
+
+      ctx.font = '400 30px Inter, -apple-system, sans-serif';
+      ctx.fillStyle = 'rgba(248, 246, 241, 0.96)';
+      wrapCanvasText(
+        ctx,
+        ARTISTA_DATA.biografia,
+        canvas.width / 2,
+        462,
+        1520,
+        46
+      );
+
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = 8;
+      return texture;
+    }
+
+    function createPlaceholderArtwork(obra) {
+      const size = 1024;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#ece6db';
+      ctx.fillRect(0, 0, size, size);
+
+      const grad = ctx.createLinearGradient(0, 0, size, size);
+      grad.addColorStop(0, 'rgba(255, 253, 248, 0.28)');
+      grad.addColorStop(1, 'rgba(202, 192, 176, 0.25)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+
+      ctx.strokeStyle = 'rgba(130, 120, 106, 0.065)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i < size; i += 4) {
+        ctx.beginPath();
+        ctx.moveTo(0, i);
+        ctx.lineTo(size, i);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i, size);
+        ctx.stroke();
+      }
+
+      const margin = 76;
+      ctx.strokeStyle = 'rgba(65, 60, 54, 0.18)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(margin, margin, size - margin * 2, size - margin * 2);
+
+      const tick = 18;
+      ctx.strokeStyle = 'rgba(65, 60, 54, 0.36)';
+      ctx.lineWidth = 1.5;
+      const corners = [
+        [margin, margin, 1, 1],
+        [size - margin, margin, -1, 1],
+        [margin, size - margin, 1, -1],
+        [size - margin, size - margin, -1, -1]
+      ];
+      corners.forEach(([cx, cy, dx, dy]) => {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy + dy * tick);
+        ctx.lineTo(cx, cy);
+        ctx.lineTo(cx + dx * tick, cy);
+        ctx.stroke();
+      });
+
+      ctx.fillStyle = '#433e38';
+      ctx.font = '500 26px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`O B R A   ${obra.numero}`, size / 2, size / 2 - 18);
+
+      ctx.fillStyle = 'rgba(67, 62, 56, 0.6)';
+      ctx.font = '400 18px Inter, sans-serif';
+      ctx.fillText('ESPAÇO RESERVADO PARA PINTURA', size / 2, size / 2 + 22);
+
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = 8;
+
+      return {
+        texture,
+        dataUrl: canvas.toDataURL('image/jpeg', 0.92)
+      };
+    }
+
+    function createPlaqueTexture(obra, textColor = '#f5efe4') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(18, 18, canvas.width - 36, canvas.height - 36);
+
+      ctx.fillStyle = textColor;
+      ctx.font = '600 34px Inter, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(`0${obra.numero}`.slice(-2), 34, 42);
+
+      ctx.fillRect(34, 96, 64, 3);
+
+      ctx.globalAlpha = 0.85;
+      ctx.font = '400 18px Inter, sans-serif';
+      ctx.fillText('LABORATÓRIO', 34, 124);
+
+      ctx.globalAlpha = 0.65;
+      ctx.fillRect(34, 175, 165, 6);
+      ctx.fillRect(34, 196, 130, 6);
+      ctx.fillRect(34, 217, 150, 6);
+
+      ctx.fillRect(34, 265, 110, 5);
+      ctx.fillRect(34, 284, 140, 5);
+
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = 4;
+      return texture;
+    }
+
+    /**
+     * ============================================================================
+     * 4. INICIALIZAÇÃO DA CENA 3D, RENDERER E CÂMERA
+     * ============================================================================
+     */
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xdbe6ee);
+    scene.fog = new THREE.FogExp2(0xc4d5e2, 0.008);
+
+    const camera = new THREE.PerspectiveCamera(
+      52,
+      window.innerWidth / window.innerHeight,
+      0.1,
+      65
+    );
+    camera.position.copy(GALLERY_CONFIG.spawnPos);
+    camera.rotation.order = 'YXZ';
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance'
+    });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.appendChild(renderer.domElement);
+
+    /**
+     * ============================================================================
+     * 5. CONSTRUÇÃO DA ARQUITETURA (PAREDES E CHÃO AZUL MINERAL + TETO RIPADO SOLAR)
+     * ============================================================================
+     */
+    const { width: W, depth: D, height: H } = GALLERY_CONFIG;
+    const floorTex = createFloorTextures();
+
+    const mineralBlueWallMat = new THREE.MeshStandardMaterial({
+      map: createPlasterTextures('#7193aa', 15, 3, 2),
+      roughness: 0.84,
+      metalness: 0.02
+    });
+
+    const floorMaterial = new THREE.MeshStandardMaterial({
+      map: floorTex.map,
+      roughnessMap: floorTex.roughnessMap,
+      roughness: 0.44,
+      metalness: 0.08
+    });
+
+    const ceilingMaterial = new THREE.MeshStandardMaterial({
+      color: 0xe8e3da,
+      roughness: 0.9,
+      metalness: 0.01
+    });
+
+    const brushedSteelMat = new THREE.MeshStandardMaterial({
+      color: 0x9aa0a6,
+      roughness: 0.28,
+      metalness: 0.85
+    });
+
+    const darkMetalMaterial = new THREE.MeshStandardMaterial({
+      color: 0x262523,
+      roughness: 0.42,
+      metalness: 0.78
+    });
+
+    const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(W, D), floorMaterial);
+    floorMesh.rotation.x = -Math.PI / 2;
+    floorMesh.receiveShadow = true;
+    scene.add(floorMesh);
+
+    function addWallSegment(w, h, x, y, z, ry, material, addReveal = true) {
+      const wall = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
+      wall.position.set(x, y, z);
+      wall.rotation.y = ry;
+      wall.receiveShadow = true;
+      scene.add(wall);
+
+      if (addReveal) {
+        const reveal = new THREE.Mesh(
+          new THREE.BoxGeometry(w, 0.055, 0.025),
+          new THREE.MeshBasicMaterial({ color: 0x263440 })
+        );
+        reveal.position.set(x, 0.0275, z);
+        reveal.rotation.y = ry;
+        scene.add(reveal);
+      }
+    }
+
+    const northZ = -D / 2;
+    addWallSegment(W, H, 0, H / 2, northZ, 0, mineralBlueWallMat, true);
+
+    const westX = -W / 2;
+    addWallSegment(D, H, westX, H / 2, 0, Math.PI / 2, mineralBlueWallMat, true);
+
+    const signTexture = createWallSignTexture();
+    const signMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.6, 3.15),
+      new THREE.MeshStandardMaterial({
+        map: signTexture,
+        transparent: true,
+        roughness: 0.55,
+        metalness: 0.1,
+        depthWrite: false
+      })
+    );
+    signMesh.position.set(westX + 0.018, 2.55, -1.6);
+    signMesh.rotation.y = Math.PI / 2;
+    scene.add(signMesh);
+
+    const eastX = W / 2;
+    addWallSegment(D, H, eastX, H / 2, 0, -Math.PI / 2, mineralBlueWallMat, true);
+
+    const southZ = D / 2;
+    addWallSegment(W, H, 0, H / 2, southZ, Math.PI, mineralBlueWallMat, true);
+
+    const skylightGroup = new THREE.Group();
+    const skylightWidth = 11.4;
+    const skylightDepth = 7.4;
+    const skylightCenterZ = GALLERY_CONFIG.artworkZ + 1.2;
+
+    const northCeilingDepth = (skylightCenterZ - skylightDepth / 2) - (-D / 2);
+    if (northCeilingDepth > 0) {
+      const cNorth = new THREE.Mesh(new THREE.PlaneGeometry(W, northCeilingDepth), ceilingMaterial);
+      cNorth.rotation.x = Math.PI / 2;
+      cNorth.position.set(0, H, -D / 2 + northCeilingDepth / 2);
+      cNorth.receiveShadow = true;
+      skylightGroup.add(cNorth);
+    }
+
+    const southCeilingDepth = (D / 2) - (skylightCenterZ + skylightDepth / 2);
+    if (southCeilingDepth > 0) {
+      const cSouth = new THREE.Mesh(new THREE.PlaneGeometry(W, southCeilingDepth), ceilingMaterial);
+      cSouth.rotation.x = Math.PI / 2;
+      cSouth.position.set(0, H, D / 2 - southCeilingDepth / 2);
+      cSouth.receiveShadow = true;
+      skylightGroup.add(cSouth);
+    }
+
+    const sideCeilingW = (W - skylightWidth) / 2;
+    if (sideCeilingW > 0) {
+      const cWest = new THREE.Mesh(new THREE.PlaneGeometry(sideCeilingW, skylightDepth), ceilingMaterial);
+      cWest.rotation.x = Math.PI / 2;
+      cWest.position.set(-W / 2 + sideCeilingW / 2, H, skylightCenterZ);
+      cWest.receiveShadow = true;
+
+      const cEast = new THREE.Mesh(new THREE.PlaneGeometry(sideCeilingW, skylightDepth), ceilingMaterial);
+      cEast.rotation.x = Math.PI / 2;
+      cEast.position.set(W / 2 - sideCeilingW / 2, H, skylightCenterZ);
+      cEast.receiveShadow = true;
+      skylightGroup.add(cWest, cEast);
+    }
+
+    const skylightPanel = new THREE.Mesh(
+      new THREE.PlaneGeometry(skylightWidth + 0.6, skylightDepth + 0.6),
+      new THREE.MeshBasicMaterial({ color: 0xfcf8ef })
+    );
+    skylightPanel.rotation.x = Math.PI / 2;
+    skylightPanel.position.set(0, H + 0.28, skylightCenterZ);
+    skylightGroup.add(skylightPanel);
+
+    const beamMat = new THREE.MeshStandardMaterial({ color: 0xded9cf, roughness: 0.85 });
+    const frameThickness = 0.24;
+    const borderN = new THREE.Mesh(new THREE.BoxGeometry(skylightWidth + 0.4, frameThickness, 0.22), beamMat);
+    borderN.position.set(0, H - frameThickness / 2, skylightCenterZ - skylightDepth / 2);
+    borderN.castShadow = true;
+    const borderS = borderN.clone();
+    borderS.position.z = skylightCenterZ + skylightDepth / 2;
+    skylightGroup.add(borderN, borderS);
+
+    for (let x = -skylightWidth / 2; x <= skylightWidth / 2; x += 0.95) {
+      const louver = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.22, skylightDepth), beamMat);
+      louver.position.set(x, H - 0.11, skylightCenterZ);
+      louver.castShadow = true;
+      louver.receiveShadow = true;
+      skylightGroup.add(louver);
+    }
+    scene.add(skylightGroup);
+
+    const railLength = GALLERY_CONFIG.panelSpacing * 2 + GALLERY_CONFIG.panelWidth + 0.8;
+    const ceilingRail = new THREE.Mesh(
+      new THREE.BoxGeometry(railLength, 0.045, 0.07),
+      darkMetalMaterial
+    );
+    ceilingRail.position.set(0, H - 0.22, GALLERY_CONFIG.artworkZ);
+    scene.add(ceilingRail);
+
+    /**
+     * ============================================================================
+     * 6. OBJETOS E VOLUMES ARQUITETÔNICOS ESPARSOS NO SALÃO
+     * ============================================================================
+     */
+    const obstacleBoxes = [];
+
+    function createStanchionPost(x, z) {
+      const group = new THREE.Group();
+      group.position.set(x, 0, z);
+
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.16, 0.17, 0.024, 24),
+        brushedSteelMat
+      );
+      base.position.y = 0.012;
+      base.castShadow = true;
+      base.receiveShadow = true;
+
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.016, 0.016, 0.78, 16),
+        brushedSteelMat
+      );
+      pole.position.y = 0.40;
+      pole.castShadow = true;
+
+      const cap = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.02, 0.02, 0.015, 16),
+        darkMetalMaterial
+      );
+      cap.position.y = 0.795;
+
+      group.add(base, pole, cap);
+      scene.add(group);
+    }
+
+    const stanchionZ = -0.35;
+    const stanchionPositions = [-4.2, -1.4, 1.4, 4.2];
+    stanchionPositions.forEach((sx) => createStanchionPost(sx, stanchionZ));
+
+    const barrierCord = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.003, 0.003, 8.4, 8),
+      darkMetalMaterial
+    );
+    barrierCord.rotation.z = Math.PI / 2;
+    barrierCord.position.set(0, 0.72, stanchionZ);
+    scene.add(barrierCord);
+
+    const architecturalVolumes = [
+      { w: 1.5, h: 0.56, d: 1.1, x: 6.4, z: -4.8, color: 0x5c7d94 },
+      { w: 0.72, h: 3.4, d: 0.72, x: 6.8, z: 1.8, color: 0x7a99ae },
+      { w: 1.35, h: 0.48, d: 1.35, x: -6.5, z: -5.4, color: 0x5c7d94 },
+      { w: 1.2, h: 0.85, d: 0.65, x: -6.8, z: 4.5, color: 0x7a99ae }
+    ];
+
+    architecturalVolumes.forEach((vol) => {
+      const mat = new THREE.MeshStandardMaterial({
+        color: vol.color,
+        roughness: 0.82,
+        metalness: 0.03
+      });
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(vol.w, vol.h, vol.d), mat);
+      mesh.position.set(vol.x, vol.h / 2, vol.z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+
+      obstacleBoxes.push(
+        new THREE.Box3(
+          new THREE.Vector3(vol.x - vol.w / 2 - 0.15, 0, vol.z - vol.d / 2 - 0.15),
+          new THREE.Vector3(vol.x + vol.w / 2 + 0.15, H, vol.z + vol.d / 2 + 0.15)
+        )
+      );
+    });
+
+    const potCeramicMat = new THREE.MeshStandardMaterial({
+      color: 0xd9d2c7,
+      roughness: 0.78,
+      metalness: 0.02
+    });
+    const potTerracottaMat = new THREE.MeshStandardMaterial({
+      color: 0xa66953,
+      roughness: 0.82,
+      metalness: 0.02
+    });
+    const soilMat = new THREE.MeshStandardMaterial({
+      color: 0x2c241d,
+      roughness: 0.95
+    });
+    const stemMat = new THREE.MeshStandardMaterial({
+      color: 0x4b563c,
+      roughness: 0.75
+    });
+    const leafDarkMat = new THREE.MeshStandardMaterial({
+      color: 0x38573c,
+      roughness: 0.52,
+      metalness: 0.03,
+      side: THREE.DoubleSide
+    });
+    const leafLightMat = new THREE.MeshStandardMaterial({
+      color: 0x4f734e,
+      roughness: 0.48,
+      metalness: 0.03,
+      side: THREE.DoubleSide
+    });
+
+    function createPlanterWithPlant(x, z, scale = 1.0, useTerracotta = false, variant = 'strelitzia') {
+      const plantGroup = new THREE.Group();
+      plantGroup.position.set(x, 0, z);
+      plantGroup.scale.setScalar(scale);
+
+      const potH = 0.54;
+      const potRTop = 0.28;
+      const potRBot = 0.22;
+
+      const pot = new THREE.Mesh(
+        new THREE.CylinderGeometry(potRTop, potRBot, potH, 28),
+        useTerracotta ? potTerracottaMat : potCeramicMat
+      );
+      pot.position.y = potH / 2;
+      pot.castShadow = true;
+      pot.receiveShadow = true;
+      plantGroup.add(pot);
+
+      const soil = new THREE.Mesh(
+        new THREE.CylinderGeometry(potRTop - 0.025, potRTop - 0.025, 0.03, 24),
+        soilMat
+      );
+      soil.position.y = potH - 0.03;
+      plantGroup.add(soil);
+
+      if (variant === 'strelitzia') {
+        const leafShape = new THREE.Shape();
+        leafShape.moveTo(0, 0);
+        leafShape.bezierCurveTo(0.18, 0.14, 0.22, 0.55, 0, 0.82);
+        leafShape.bezierCurveTo(-0.22, 0.55, -0.18, 0.14, 0, 0);
+        const leafGeo = new THREE.ShapeGeometry(leafShape, 12);
+
+        const stemsConfig = [
+          { h: 0.72, tiltX: 0.22, rotY: 0.2, leafScale: 0.95, mat: leafDarkMat },
+          { h: 0.92, tiltX: 0.18, rotY: 1.5, leafScale: 1.08, mat: leafLightMat },
+          { h: 0.65, tiltX: 0.30, rotY: 2.7, leafScale: 0.88, mat: leafDarkMat },
+          { h: 0.85, tiltX: 0.24, rotY: 3.9, leafScale: 1.02, mat: leafLightMat },
+          { h: 0.58, tiltX: 0.35, rotY: 5.1, leafScale: 0.82, mat: leafDarkMat }
+        ];
+
+        stemsConfig.forEach((cfg) => {
+          const branch = new THREE.Group();
+          branch.position.y = potH - 0.04;
+          branch.rotation.y = cfg.rotY;
+          branch.rotation.x = cfg.tiltX;
+
+          const stem = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.011, 0.016, cfg.h, 8),
+            stemMat
+          );
+          stem.position.y = cfg.h / 2;
+          stem.castShadow = true;
+          branch.add(stem);
+
+          const leaf = new THREE.Mesh(leafGeo, cfg.mat);
+          leaf.position.y = cfg.h - 0.04;
+          leaf.rotation.x = 0.42;
+          leaf.scale.setScalar(cfg.leafScale);
+          leaf.castShadow = true;
+          leaf.receiveShadow = true;
+          branch.add(leaf);
+
+          plantGroup.add(branch);
+        });
+      } else {
+        const bladeShape = new THREE.Shape();
+        bladeShape.moveTo(0, 0);
+        bladeShape.quadraticCurveTo(0.065, 0.55, 0, 1.15);
+        bladeShape.quadraticCurveTo(-0.065, 0.55, 0, 0);
+        const bladeGeo = new THREE.ShapeGeometry(bladeShape, 10);
+
+        for (let i = 0; i < 11; i++) {
+          const angle = (i / 11) * Math.PI * 2 + (i % 2) * 0.2;
+          const radius = (i % 3) * 0.055;
+          const blade = new THREE.Mesh(bladeGeo, i % 2 === 0 ? leafDarkMat : leafLightMat);
+          blade.position.set(
+            Math.cos(angle) * radius,
+            potH - 0.04,
+            Math.sin(angle) * radius
+          );
+          blade.rotation.y = angle + Math.PI / 2;
+          blade.rotation.x = 0.06 + (i % 3) * 0.05;
+          const hScale = 0.72 + (i % 4) * 0.14;
+          blade.scale.set(0.95, hScale, 1);
+          blade.castShadow = true;
+          blade.receiveShadow = true;
+          plantGroup.add(blade);
+        }
+      }
+
+      scene.add(plantGroup);
+
+      const colR = potRTop * scale + 0.12;
+      obstacleBoxes.push(
+        new THREE.Box3(
+          new THREE.Vector3(x - colR, 0, z - colR),
+          new THREE.Vector3(x + colR, H, z + colR)
+        )
+      );
+    }
+
+    createPlanterWithPlant(-7.5, -8.8, 1.25, false, 'strelitzia');
+    createPlanterWithPlant(7.5, -8.8, 1.20, true, 'strelitzia');
+    createPlanterWithPlant(5.6, -4.1, 0.95, false, 'sansevieria');
+    createPlanterWithPlant(-6.6, 2.2, 1.12, true, 'strelitzia');
+    createPlanterWithPlant(6.8, 7.6, 1.15, false, 'sansevieria');
+    createPlanterWithPlant(-6.8, 8.2, 1.05, true, 'sansevieria');
+
+    const hangingPlants = [];
+
+    function createHangingPlanter(x, y, z, scale = 1.0, useTerracotta = false, phase = 0) {
+      const group = new THREE.Group();
+      group.position.set(x, y, z);
+      group.scale.setScalar(scale);
+
+      const potH = 0.28;
+      const potRTop = 0.21;
+      const potRBot = 0.13;
+
+      const pot = new THREE.Mesh(
+        new THREE.CylinderGeometry(potRTop, potRBot, potH, 24),
+        useTerracotta ? potTerracottaMat : potCeramicMat
+      );
+      pot.castShadow = true;
+      pot.receiveShadow = true;
+      group.add(pot);
+
+      const soil = new THREE.Mesh(
+        new THREE.CylinderGeometry(potRTop - 0.02, potRTop - 0.02, 0.025, 20),
+        soilMat
+      );
+      soil.position.y = potH / 2 - 0.025;
+      group.add(soil);
+
+      const ceilingAttachY = (H - y) / scale;
+      const wireMat = new THREE.MeshStandardMaterial({
+        color: 0x4e5257,
+        roughness: 0.3,
+        metalness: 0.88
+      });
+
+      const ringY = potH / 2 + 0.34;
+      for (let i = 0; i < 3; i++) {
+        const angle = (i / 3) * Math.PI * 2;
+        const startX = Math.cos(angle) * (potRTop - 0.015);
+        const startZ = Math.sin(angle) * (potRTop - 0.015);
+        const startVec = new THREE.Vector3(startX, potH / 2 - 0.01, startZ);
+        const endVec = new THREE.Vector3(0, ringY, 0);
+        const legLen = startVec.distanceTo(endVec);
+
+        const leg = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.0018, 0.0018, legLen, 6),
+          wireMat
+        );
+        leg.position.copy(startVec).lerp(endVec, 0.5);
+        leg.quaternion.setFromUnitVectors(
+          new THREE.Vector3(0, 1, 0),
+          endVec.clone().sub(startVec).normalize()
+        );
+        group.add(leg);
+      }
+
+      const mainCableLen = Math.max(0.2, ceilingAttachY - ringY);
+      const mainCable = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.0022, 0.0022, mainCableLen, 6),
+        wireMat
+      );
+      mainCable.position.y = ringY + mainCableLen / 2;
+      group.add(mainCable);
+
+      const leafOval = new THREE.Shape();
+      leafOval.moveTo(0, 0);
+      leafOval.quadraticCurveTo(0.055, 0.08, 0, 0.19);
+      leafOval.quadraticCurveTo(-0.055, 0.08, 0, 0);
+      const smallLeafGeo = new THREE.ShapeGeometry(leafOval, 8);
+
+      for (let i = 0; i < 16; i++) {
+        const angle = (i / 16) * Math.PI * 2 + (i % 3) * 0.25;
+        const frond = new THREE.Mesh(smallLeafGeo, i % 2 === 0 ? leafDarkMat : leafLightMat);
+        frond.position.set(
+          Math.cos(angle) * 0.08,
+          potH / 2 - 0.01,
+          Math.sin(angle) * 0.08
+        );
+        frond.rotation.y = angle + Math.PI / 2;
+        frond.rotation.x = 0.65 + (i % 3) * 0.22;
+        frond.scale.setScalar(1.0 + (i % 3) * 0.22);
+        frond.castShadow = true;
+        group.add(frond);
+      }
+
+      const vineCount = 12;
+      for (let v = 0; v < vineCount; v++) {
+        const angle = (v / vineCount) * Math.PI * 2 + 0.18;
+        const vineLength = 0.48 + (v % 4) * 0.18;
+        const leafSteps = Math.floor(vineLength / 0.11);
+
+        const vinePivot = new THREE.Group();
+        vinePivot.position.set(
+          Math.cos(angle) * (potRTop - 0.01),
+          potH / 2 - 0.02,
+          Math.sin(angle) * (potRTop - 0.01)
+        );
+        vinePivot.rotation.y = angle;
+
+        const vineStem = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.004, 0.0025, vineLength, 6),
+          stemMat
+        );
+        vineStem.position.set(0.03, -vineLength / 2, 0);
+        vineStem.rotation.z = 0.08;
+        vinePivot.add(vineStem);
+
+        for (let s = 1; s <= leafSteps; s++) {
+          const dropY = -s * 0.11;
+          const outX = 0.02 + Math.sin(s * 0.6) * 0.025;
+          const leaf = new THREE.Mesh(smallLeafGeo, (v + s) % 2 === 0 ? leafDarkMat : leafLightMat);
+          leaf.position.set(outX, dropY, (s % 2 === 0 ? 1 : -1) * 0.022);
+          leaf.rotation.z = -Math.PI * 0.72 + (s % 2 === 0 ? 0.25 : -0.25);
+          leaf.rotation.y = (s % 2 === 0 ? 0.45 : -0.45);
+          leaf.scale.setScalar(0.75 + (1 - s / (leafSteps + 2)) * 0.35);
+          leaf.castShadow = true;
+          vinePivot.add(leaf);
+        }
+
+        group.add(vinePivot);
+      }
+
+      scene.add(group);
+      hangingPlants.push({ group, baseY: y, phase });
+    }
+
+    createHangingPlanter(-5.4, 3.65, -3.4, 1.05, false, 0.3);
+    createHangingPlanter(5.4, 3.45, -3.2, 1.0, true, 1.4);
+    createHangingPlanter(-6.2, 3.75, 1.4, 1.1, true, 2.5);
+    createHangingPlanter(6.1, 3.55, 2.8, 1.0, false, 3.7);
+    createHangingPlanter(-4.6, 3.85, 6.2, 0.95, false, 4.8);
+    createHangingPlanter(4.8, 3.70, 6.5, 1.05, true, 5.6);
+
+    const benchGroup = new THREE.Group();
+    const benchTop = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 0.075, 0.55),
+      new THREE.MeshStandardMaterial({ color: 0x8f775d, roughness: 0.62 })
+    );
+    benchTop.position.y = 0.42;
+    benchTop.castShadow = true;
+    benchTop.receiveShadow = true;
+
+    const benchLegL = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 0.39, 0.48),
+      new THREE.MeshStandardMaterial({ color: 0x3b5266, roughness: 0.8 })
+    );
+    benchLegL.position.set(-0.98, 0.195, 0);
+    benchLegL.castShadow = true;
+    benchLegL.receiveShadow = true;
+
+    const benchLegR = benchLegL.clone();
+    benchLegR.position.x = 0.98;
+
+    benchGroup.add(benchTop, benchLegL, benchLegR);
+    benchGroup.position.set(0, 0, 8.2);
+    scene.add(benchGroup);
+
+    obstacleBoxes.push(
+      new THREE.Box3(
+        new THREE.Vector3(-1.45, 0, 7.8),
+        new THREE.Vector3(1.45, 1.0, 8.6)
+      )
+    );
+
+    /**
+     * ============================================================================
+     * 7. ILUMINAÇÃO NATURAL DO CÉU, LUZ SOLAR E SPOTS MUSEOGRÁFICOS
+     * ============================================================================
+     */
+    const hemiLight = new THREE.HemisphereLight(0xfefbf3, 0x6f8ca0, 1.15);
+    hemiLight.position.set(0, H, 0);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfff6e5, 1.55);
+    sunLight.position.set(2.4, H + 4.5, GALLERY_CONFIG.artworkZ + 3.2);
+    sunLight.target.position.set(0, 0.5, GALLERY_CONFIG.artworkZ + 0.5);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.width = 2048;
+    sunLight.shadow.mapSize.height = 2048;
+    sunLight.shadow.camera.near = 1.0;
+    sunLight.shadow.camera.far = 20.0;
+    const d = 9.5;
+    sunLight.shadow.camera.left = -d;
+    sunLight.shadow.camera.right = d;
+    sunLight.shadow.camera.top = d;
+    sunLight.shadow.camera.bottom = -d;
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
+    scene.add(sunLight.target);
+
+    const backFillLight = new THREE.DirectionalLight(0xeef6fc, 0.65);
+    backFillLight.position.set(-2.5, 4.4, -8.5);
+    backFillLight.target.position.set(0, 1.8, GALLERY_CONFIG.artworkZ);
+    scene.add(backFillLight);
+    scene.add(backFillLight.target);
+
+    /**
+     * ============================================================================
+     * 8. INSTALAÇÃO DOS 3 PAINÉIS SUSPENSOS COLORIDOS + PINTURAS QUADRADAS
+     * ============================================================================
+     */
+    const interactiveArtworks = [];
+    const artworkObjects = [];
+    const resolvedImages = {};
+    const artworkRatios = {};
+
+    const textureLoader = new THREE.TextureLoader();
+    textureLoader.setCrossOrigin('anonymous');
+
+    const frameWoodMaterial = new THREE.MeshStandardMaterial({
+      color: 0xc2a887,
+      roughness: 0.58,
+      metalness: 0.04
+    });
+
+    const steelCableMaterial = new THREE.MeshStandardMaterial({
+      color: 0x5c6066,
+      roughness: 0.28,
+      metalness: 0.9
+    });
+
+    const S = GALLERY_CONFIG.artworkSize;
+    const T = GALLERY_CONFIG.artworkDepth;
+    const PW = GALLERY_CONFIG.panelWidth;
+    const PH = GALLERY_CONFIG.panelHeight;
+    const PD = GALLERY_CONFIG.panelDepth;
+    const panelCenterY = GALLERY_CONFIG.panelBottomY + PH / 2;
+    const artworkCenterY = GALLERY_CONFIG.eyeHeight + 0.12;
+
+    OBRAS_DATA.forEach((obra, index) => {
+      const palette = PANEL_PALETTE[index % PANEL_PALETTE.length];
+      const posX = (index - 1) * GALLERY_CONFIG.panelSpacing;
+      const posZ = GALLERY_CONFIG.artworkZ;
+
+      const suspendedUnitGroup = new THREE.Group();
+      suspendedUnitGroup.position.set(posX, panelCenterY, posZ);
+
+      const panelMaterial = new THREE.MeshStandardMaterial({
+        map: createPlasterTextures(palette.hex, 12, 1, 2),
+        roughness: 0.85,
+        metalness: 0.02
+      });
+
+      const monolithPanel = new THREE.Mesh(
+        new THREE.BoxGeometry(PW, PH, PD),
+        panelMaterial
+      );
+      monolithPanel.castShadow = true;
+      monolithPanel.receiveShadow = true;
+      suspendedUnitGroup.add(monolithPanel);
+
+      const plaqueW = 0.15;
+      const plaqueH = 0.30;
+      const plaqueTex = createPlaqueTexture(obra, palette.labelText);
+      const plaqueMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(plaqueW, plaqueH, 0.008),
+        [
+          new THREE.MeshStandardMaterial({ color: palette.labelBg, roughness: 0.6 }),
+          new THREE.MeshStandardMaterial({ color: palette.labelBg, roughness: 0.6 }),
+          new THREE.MeshStandardMaterial({ color: palette.labelBg, roughness: 0.6 }),
+          new THREE.MeshStandardMaterial({ color: palette.labelBg, roughness: 0.6 }),
+          new THREE.MeshStandardMaterial({
+            map: plaqueTex,
+            color: palette.labelBg,
+            roughness: 0.55
+          }),
+          new THREE.MeshStandardMaterial({ color: palette.labelBg, roughness: 0.6 })
+        ]
+      );
+      plaqueMesh.position.set(
+        PW / 2 - 0.22,
+        -PH / 2 + 0.32,
+        PD / 2 + 0.005
+      );
+      suspendedUnitGroup.add(plaqueMesh);
+
+      const artworkGroup = new THREE.Group();
+      const artworkLocalY = artworkCenterY - panelCenterY;
+      const artworkLocalZ = PD / 2 + T / 2 + 0.008;
+      artworkGroup.position.set(0, artworkLocalY, artworkLocalZ);
+
+      const placeholder = createPlaceholderArtwork(obra);
+      resolvedImages[index] = placeholder.dataUrl;
+      artworkRatios[index] = 1.0;
+
+      const frontArtMaterial = new THREE.MeshStandardMaterial({
+        map: placeholder.texture,
+        roughness: 0.8,
+        metalness: 0.02
+      });
+
+      const frameBorderThickness = 0.022;
+      const frameDepth = T + 0.014;
+
+      const canvasMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(S - frameBorderThickness * 2, S - frameBorderThickness * 2, T),
+        [
+          frameWoodMaterial,
+          frameWoodMaterial,
+          frameWoodMaterial,
+          frameWoodMaterial,
+          frontArtMaterial,
+          frameWoodMaterial
+        ]
+      );
+      canvasMesh.castShadow = true;
+      canvasMesh.receiveShadow = true;
+      canvasMesh.userData = { obraIndex: index, obra };
+      artworkGroup.add(canvasMesh);
+      interactiveArtworks.push(canvasMesh);
+
+      const topBar = new THREE.Mesh(
+        new THREE.BoxGeometry(S, frameBorderThickness, frameDepth),
+        frameWoodMaterial
+      );
+      topBar.position.y = S / 2 - frameBorderThickness / 2;
+      topBar.castShadow = true;
+
+      const bottomBar = topBar.clone();
+      bottomBar.position.y = -S / 2 + frameBorderThickness / 2;
+
+      const leftBar = new THREE.Mesh(
+        new THREE.BoxGeometry(frameBorderThickness, S - frameBorderThickness * 2, frameDepth),
+        frameWoodMaterial
+      );
+      leftBar.position.x = -S / 2 + frameBorderThickness / 2;
+      leftBar.castShadow = true;
+
+      const rightBar = leftBar.clone();
+      rightBar.position.x = S / 2 - frameBorderThickness / 2;
+
+      artworkGroup.add(topBar, bottomBar, leftBar, rightBar);
+
+      const hoverHalo = new THREE.Mesh(
+        new THREE.PlaneGeometry(S + 0.06, S + 0.06),
+        new THREE.MeshBasicMaterial({
+          color: 0xfff8eb,
+          transparent: true,
+          opacity: 0.0,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        })
+      );
+      hoverHalo.position.z = -T / 2 - 0.003;
+      artworkGroup.add(hoverHalo);
+
+      function applyArtworkAspectRatio(aspectRatio) {
+        if (!aspectRatio || !isFinite(aspectRatio) || aspectRatio <= 0) return;
+        artworkRatios[index] = aspectRatio;
+
+        const maxW = PW - 0.36;
+        const maxH = PH - 0.65;
+        let artW = S * Math.sqrt(aspectRatio);
+        let artH = S / Math.sqrt(aspectRatio);
+
+        if (artW > maxW) {
+          const scale = maxW / artW;
+          artW *= scale;
+          artH *= scale;
+        }
+        if (artH > maxH) {
+          const scale = maxH / artH;
+          artW *= scale;
+          artH *= scale;
+        }
+
+        const innerW = Math.max(0.1, artW - frameBorderThickness * 2);
+        const innerH = Math.max(0.1, artH - frameBorderThickness * 2);
+
+        canvasMesh.geometry.dispose();
+        canvasMesh.geometry = new THREE.BoxGeometry(innerW, innerH, T);
+
+        topBar.geometry.dispose();
+        topBar.geometry = new THREE.BoxGeometry(artW, frameBorderThickness, frameDepth);
+        topBar.position.y = artH / 2 - frameBorderThickness / 2;
+
+        bottomBar.geometry.dispose();
+        bottomBar.geometry = new THREE.BoxGeometry(artW, frameBorderThickness, frameDepth);
+        bottomBar.position.y = -artH / 2 + frameBorderThickness / 2;
+
+        leftBar.geometry.dispose();
+        leftBar.geometry = new THREE.BoxGeometry(frameBorderThickness, innerH, frameDepth);
+        leftBar.position.x = -artW / 2 + frameBorderThickness / 2;
+
+        rightBar.geometry.dispose();
+        rightBar.geometry = new THREE.BoxGeometry(frameBorderThickness, innerH, frameDepth);
+        rightBar.position.x = artW / 2 - frameBorderThickness / 2;
+
+        hoverHalo.geometry.dispose();
+        hoverHalo.geometry = new THREE.PlaneGeometry(artW + 0.06, artH + 0.06);
+
+        if (isEditorialOpen && currentObraIndex === index) {
+          updateEditorialFrameRatio(aspectRatio);
+        }
+      }
+
+      if (obra.imagemUrl && obra.imagemUrl.trim() !== '') {
+        textureLoader.load(
+          obra.imagemUrl,
+          (loadedTex) => {
+            loadedTex.colorSpace = THREE.SRGBColorSpace;
+            loadedTex.anisotropy = 8;
+            frontArtMaterial.map = loadedTex;
+            frontArtMaterial.needsUpdate = true;
+            resolvedImages[index] = obra.imagemUrl;
+
+            const img = loadedTex.image;
+            if (img && img.naturalWidth && img.naturalHeight) {
+              applyArtworkAspectRatio(img.naturalWidth / img.naturalHeight);
+            }
+          },
+          undefined,
+          () => {
+            resolvedImages[index] = obra.imagemUrl;
+          }
+        );
+      }
+
+      suspendedUnitGroup.add(artworkGroup);
+      scene.add(suspendedUnitGroup);
+
+      const cableOffsetFromEdge = 0.24;
+      const panelTopY = GALLERY_CONFIG.panelBottomY + PH;
+      const panelBottomY = GALLERY_CONFIG.panelBottomY;
+      const ceilingRailY = H - 0.22;
+
+      const floorAnchorBar = new THREE.Mesh(
+        new THREE.BoxGeometry(PW - 0.24, 0.018, 0.09),
+        brushedSteelMat
+      );
+      floorAnchorBar.position.set(posX, 0.009, posZ);
+      floorAnchorBar.receiveShadow = true;
+      scene.add(floorAnchorBar);
+
+      [-1, 1].forEach((side) => {
+        const cableX = posX + side * (PW / 2 - cableOffsetFromEdge);
+
+        const topCableLen = ceilingRailY - panelTopY;
+        const topCable = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.0022, 0.0022, topCableLen, 8),
+          steelCableMaterial
+        );
+        topCable.position.set(cableX, panelTopY + topCableLen / 2, posZ);
+        scene.add(topCable);
+
+        const topClamp = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.009, 0.009, 0.04, 12),
+          darkMetalMaterial
+        );
+        topClamp.position.set(cableX, panelTopY + 0.02, posZ);
+        scene.add(topClamp);
+
+        const bottomCableLen = panelBottomY - 0.018;
+        const bottomCable = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.002, 0.002, bottomCableLen, 8),
+          steelCableMaterial
+        );
+        bottomCable.position.set(cableX, 0.018 + bottomCableLen / 2, posZ);
+        scene.add(bottomCable);
+
+        const floorPin = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.01, 0.01, 0.03, 12),
+          darkMetalMaterial
+        );
+        floorPin.position.set(cableX, 0.025, posZ);
+        scene.add(floorPin);
+      });
+
+      const spotLight = new THREE.SpotLight(0xfff4df, 2.2, 8.5, Math.PI / 6, 0.55, 1.2);
+      spotLight.position.set(posX, H - 0.35, posZ + 2.4);
+      spotLight.target = canvasMesh;
+      scene.add(spotLight);
+
+      const box = new THREE.Box3(
+        new THREE.Vector3(posX - PW / 2 - 0.16, 0, posZ - PD / 2 - 0.22),
+        new THREE.Vector3(posX + PW / 2 + 0.16, H, posZ + PD / 2 + 0.22)
+      );
+      obstacleBoxes.push(box);
+
+      artworkObjects.push({
+        unitGroup: suspendedUnitGroup,
+        group: artworkGroup,
+        mesh: canvasMesh,
+        halo: hoverHalo,
+        baseY: panelCenterY,
+        phase: index * 1.4,
+        targetScale: 1.0,
+        targetHaloOpacity: 0.0
+      });
+    });
+
+    /**
+     * ============================================================================
+     * 9. CONTROLES EM PRIMEIRA PESSOA (HÍBRIDO: POINTERLOCK + DRAG + TOUCH)
+     * ============================================================================
+     */
+    const controls = new PointerLockControls(camera, document.body);
+    let isEditorialOpen = false;
+    let currentObraIndex = 0;
+
+    const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+    let isDraggingLook = false;
+    let dragStartPos = { x: 0, y: 0 };
+    let lastPointerPos = { x: 0, y: 0 };
+    let pointerMovedDistance = 0;
+
+    let isRecentering = false;
+    const centerViewTargetPos = GALLERY_CONFIG.spawnPos.clone();
+    const centerViewTargetQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0, 'YXZ'));
+
+    function recenterToArtworks() {
+      if (isEditorialOpen) return;
+      velocity.set(0, 0, 0);
+      isRecentering = true;
+    }
+
+    const btnRecenterEl = document.getElementById('btn-recenter');
+    btnRecenterEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      recenterToArtworks();
+    });
+
+    const moveState = {
+      forward: false,
+      backward: false,
+      left: false,
+      right: false
+    };
+
+    const joystickInput = { x: 0, y: 0 };
+
+    container.addEventListener('pointerdown', (e) => {
+      if (isEditorialOpen) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+      isRecentering = false;
+      isDraggingLook = true;
+      pointerMovedDistance = 0;
+      dragStartPos = { x: e.clientX, y: e.clientY };
+      lastPointerPos = { x: e.clientX, y: e.clientY };
+      container.classList.add('dragging');
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!controls.isLocked) {
+        updatePointerNDC(e.clientX, e.clientY);
+      }
+
+      if (!isDraggingLook || isEditorialOpen || controls.isLocked) return;
+
+      const dx = e.clientX - lastPointerPos.x;
+      const dy = e.clientY - lastPointerPos.y;
+      pointerMovedDistance += Math.hypot(dx, dy);
+      lastPointerPos = { x: e.clientX, y: e.clientY };
+
+      const sensitivity = e.pointerType === 'touch' ? 0.0034 : 0.0024;
+      euler.setFromQuaternion(camera.quaternion);
+      euler.y -= dx * sensitivity;
+      euler.x -= dy * sensitivity;
+      euler.x = Math.max(-Math.PI * 0.44, Math.min(Math.PI * 0.44, euler.x));
+      camera.quaternion.setFromEuler(euler);
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      if (!isDraggingLook) return;
+      isDraggingLook = false;
+      container.classList.remove('dragging');
+
+      if (isEditorialOpen) return;
+
+      if (pointerMovedDistance < 6) {
+        if (controls.isLocked) {
+          if (hoveredObraIndex !== null) {
+            openEditorialPanel(hoveredObraIndex);
+          }
+        } else {
+          updatePointerNDC(e.clientX, e.clientY);
+          const hitIndex = checkRaycast(false);
+          if (hitIndex !== null) {
+            openEditorialPanel(hitIndex);
+          } else if (e.pointerType === 'mouse') {
+            try {
+              controls.lock();
+            } catch (_) {
+              // Continua funcionando por arrasto se o ambiente bloquear PointerLock
+            }
+          }
+        }
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && isEditorialOpen) {
+        closeEditorialPanel();
+        return;
+      }
+
+      if (isEditorialOpen) {
+        if (e.code === 'ArrowRight') navigateObra(1);
+        if (e.code === 'ArrowLeft') navigateObra(-1);
+        return;
+      }
+
+      switch (e.code) {
+        case 'KeyR':
+          recenterToArtworks();
+          break;
+        case 'KeyW':
+        case 'ArrowUp':
+          isRecentering = false;
+          moveState.forward = true;
+          break;
+        case 'KeyS':
+        case 'ArrowDown':
+          isRecentering = false;
+          moveState.backward = true;
+          break;
+        case 'KeyA':
+        case 'ArrowLeft':
+          isRecentering = false;
+          moveState.left = true;
+          break;
+        case 'KeyD':
+        case 'ArrowRight':
+          isRecentering = false;
+          moveState.right = true;
+          break;
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      switch (e.code) {
+        case 'KeyW':
+        case 'ArrowUp':
+          moveState.forward = false;
+          break;
+        case 'KeyS':
+        case 'ArrowDown':
+          moveState.backward = false;
+          break;
+        case 'KeyA':
+        case 'ArrowLeft':
+          moveState.left = false;
+          break;
+        case 'KeyD':
+        case 'ArrowRight':
+          moveState.right = false;
+          break;
+      }
+    });
+
+    const joystickZone = document.getElementById('joystick-zone');
+    const joystickKnob = document.getElementById('joystick-knob');
+    let joystickTouchId = null;
+    const maxJoystickRadius = 36;
+
+    joystickZone.addEventListener('touchstart', (e) => {
+      e.stopPropagation();
+      const touch = e.changedTouches[0];
+      joystickTouchId = touch.identifier;
+      updateJoystick(touch.clientX, touch.clientY);
+    }, { passive: false });
+
+    joystickZone.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const t = e.changedTouches[i];
+        if (t.identifier === joystickTouchId) {
+          updateJoystick(t.clientX, t.clientY);
+        }
+      }
+    }, { passive: false });
+
+    const resetJoystick = (e) => {
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === joystickTouchId) {
+          joystickTouchId = null;
+          joystickInput.x = 0;
+          joystickInput.y = 0;
+          joystickKnob.style.transform = 'translate(0px, 0px)';
+        }
+      }
+    };
+    joystickZone.addEventListener('touchend', resetJoystick);
+    joystickZone.addEventListener('touchcancel', resetJoystick);
+
+    function updateJoystick(clientX, clientY) {
+      const rect = joystickZone.getBoundingClientRect();
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
+      let dx = clientX - centerX;
+      let dy = clientY - centerY;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist > maxJoystickRadius) {
+        dx = (dx / dist) * maxJoystickRadius;
+        dy = (dy / dist) * maxJoystickRadius;
+      }
+
+      joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      joystickInput.x = dx / maxJoystickRadius;
+      joystickInput.y = dy / maxJoystickRadius;
+    }
+
+    /**
+     * ============================================================================
+     * 10. RAYCASTING E FEEDBACK VISUAL DE INTERAÇÃO COM AS PINTURAS
+     * ============================================================================
+     */
+    const raycaster = new THREE.Raycaster();
+    raycaster.far = 11.0;
+    const pointerNDC = new THREE.Vector2(0, 0);
+    const centerNDC = new THREE.Vector2(0, 0);
+    let hoveredObraIndex = null;
+
+    const reticleEl = document.getElementById('reticle');
+    const reticleLabelEl = document.getElementById('reticle-label');
+
+    function updatePointerNDC(clientX, clientY) {
+      pointerNDC.x = (clientX / window.innerWidth) * 2 - 1;
+      pointerNDC.y = -(clientY / window.innerHeight) * 2 + 1;
+    }
+
+    function checkRaycast(useCenter = controls.isLocked) {
+      if (isEditorialOpen) return null;
+      raycaster.setFromCamera(useCenter ? centerNDC : pointerNDC, camera);
+      const intersects = raycaster.intersectObjects(interactiveArtworks, false);
+      if (intersects.length > 0) {
+        return intersects[0].object.userData.obraIndex;
+      }
+      return null;
+    }
+
+    function updateHoverVisuals() {
+      const hitIndex = isEditorialOpen ? null : checkRaycast(controls.isLocked);
+      hoveredObraIndex = hitIndex;
+
+      artworkObjects.forEach((item, idx) => {
+        const isHovered = idx === hitIndex;
+        item.targetScale = isHovered ? 1.016 : 1.0;
+        item.targetHaloOpacity = isHovered ? 0.42 : 0.0;
+      });
+
+      if (hitIndex !== null) {
+        const obra = OBRAS_DATA[hitIndex];
+        reticleEl.classList.add('active');
+        reticleLabelEl.textContent = `${obra.numero} — Ver ficha técnica`;
+        if (!controls.isLocked) {
+          container.classList.add('pointer-hover');
+        }
+      } else {
+        reticleEl.classList.remove('active');
+        container.classList.remove('pointer-hover');
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 11. PAINEL EDITORIAL INTERATIVO (ABERTURA, FECHAMENTO E NAVEGAÇÃO)
+     * ============================================================================
+     */
+    const backdropEl = document.getElementById('editorial-backdrop');
+    const editorialFrameEl = document.querySelector('.editorial-frame');
+    const editorialImageEl = document.getElementById('editorial-image');
+    const editorialIndexEl = document.getElementById('editorial-index');
+    const editorialTitleEl = document.getElementById('editorial-title');
+    const editorialTecnicaEl = document.getElementById('editorial-tecnica');
+    const editorialAnoEl = document.getElementById('editorial-ano');
+    const editorialDescricaoEl = document.getElementById('editorial-descricao');
+
+    const btnCloseEditorial = document.getElementById('btn-close-editorial');
+    const btnPrevObra = document.getElementById('btn-prev-obra');
+    const btnNextObra = document.getElementById('btn-next-obra');
+
+    function updateEditorialFrameRatio(ratio) {
+      const safeRatio = ratio && isFinite(ratio) && ratio > 0 ? ratio : 1;
+      editorialFrameEl.style.aspectRatio = `${safeRatio}`;
+      const isMobile = window.innerWidth <= 860;
+      if (isMobile) {
+        editorialFrameEl.style.maxWidth = safeRatio < 0.85 ? '210px' : '280px';
+      } else {
+        editorialFrameEl.style.maxWidth = safeRatio < 0.85 ? '320px' : '420px';
+      }
+    }
+
+    editorialImageEl.addEventListener('load', () => {
+      if (editorialImageEl.naturalWidth && editorialImageEl.naturalHeight) {
+        const ratio = editorialImageEl.naturalWidth / editorialImageEl.naturalHeight;
+        artworkRatios[currentObraIndex] = ratio;
+        updateEditorialFrameRatio(ratio);
+      }
+    });
+
+    function populateEditorialContent(index) {
+      currentObraIndex = index;
+      const obra = OBRAS_DATA[index];
+      const total = String(OBRAS_DATA.length).padStart(2, '0');
+
+      updateEditorialFrameRatio(artworkRatios[index] || 1);
+      editorialImageEl.src = resolvedImages[index];
+      editorialImageEl.alt = `${obra.titulo} — Obra ${obra.numero}`;
+      editorialIndexEl.textContent = `OBRA ${obra.numero} / ${total}`;
+      editorialTitleEl.textContent = obra.titulo;
+      editorialTecnicaEl.textContent = obra.tecnica;
+      editorialAnoEl.textContent = obra.ano;
+      editorialDescricaoEl.textContent = obra.descricao;
+    }
+
+    function openEditorialPanel(index) {
+      isEditorialOpen = true;
+
+      moveState.forward = moveState.backward = moveState.left = moveState.right = false;
+      joystickInput.x = joystickInput.y = 0;
+
+      if (controls.isLocked) {
+        controls.unlock();
+      }
+
+      populateEditorialContent(index);
+      backdropEl.classList.add('open');
+      reticleEl.style.opacity = '0';
+    }
+
+    function closeEditorialPanel() {
+      isEditorialOpen = false;
+      backdropEl.classList.remove('open');
+      reticleEl.style.opacity = '1';
+    }
+
+    function navigateObra(direction) {
+      const nextIndex = (currentObraIndex + direction + OBRAS_DATA.length) % OBRAS_DATA.length;
+      populateEditorialContent(nextIndex);
+    }
+
+    btnCloseEditorial.addEventListener('click', closeEditorialPanel);
+    btnPrevObra.addEventListener('click', () => navigateObra(-1));
+    btnNextObra.addEventListener('click', () => navigateObra(1));
+
+    backdropEl.addEventListener('click', (e) => {
+      if (e.target === backdropEl) {
+        closeEditorialPanel();
+      }
+    });
+
+    /**
+     * ============================================================================
+     * 12. FÍSICA DE MOVIMENTAÇÃO, COLISÃO E LOOP DE RENDERIZAÇÃO
+     * ============================================================================
+     */
+    const velocity = new THREE.Vector3();
+    const forwardVec = new THREE.Vector3();
+    const rightVec = new THREE.Vector3();
+    const playerRadius = 0.45;
+    const wallMargin = 0.65;
+    let walkTime = 0;
+
+    function checkCollision(pos) {
+      const halfW = W / 2 - wallMargin;
+      const halfD = D / 2 - wallMargin;
+      if (pos.x < -halfW || pos.x > halfW || pos.z < -halfD || pos.z > halfD) {
+        return true;
+      }
+
+      for (let i = 0; i < obstacleBoxes.length; i++) {
+        const box = obstacleBoxes[i];
+        const closestX = Math.max(box.min.x, Math.min(pos.x, box.max.x));
+        const closestZ = Math.max(box.min.z, Math.min(pos.z, box.max.z));
+        const distSq = (pos.x - closestX) ** 2 + (pos.z - closestZ) ** 2;
+        if (distSq < playerRadius * playerRadius) {
+          return true;
+        }
+      }
+
+      return false;
+    }
+
+    function updateMovement(delta) {
+      if (isEditorialOpen) return;
+
+      if (isRecentering) {
+        const lerpFactor = Math.min(1, 5.5 * delta);
+        camera.position.lerp(centerViewTargetPos, lerpFactor);
+        camera.quaternion.slerp(centerViewTargetQuat, lerpFactor);
+        euler.setFromQuaternion(camera.quaternion);
+
+        const posDist = camera.position.distanceTo(centerViewTargetPos);
+        const angleDist = camera.quaternion.angleTo(centerViewTargetQuat);
+        if (posDist < 0.015 && angleDist < 0.008) {
+          camera.position.copy(centerViewTargetPos);
+          camera.quaternion.copy(centerViewTargetQuat);
+          euler.setFromQuaternion(camera.quaternion);
+          isRecentering = false;
+        }
+        return;
+      }
+
+      camera.getWorldDirection(forwardVec);
+      forwardVec.y = 0;
+      if (forwardVec.lengthSq() > 0.0001) forwardVec.normalize();
+
+      rightVec.crossVectors(forwardVec, camera.up).normalize();
+
+      const inputZ = Number(moveState.forward) - Number(moveState.backward) - joystickInput.y;
+      const inputX = Number(moveState.right) - Number(moveState.left) + joystickInput.x;
+
+      const moveDir = new THREE.Vector3();
+      moveDir.addScaledVector(forwardVec, inputZ);
+      moveDir.addScaledVector(rightVec, inputX);
+      if (moveDir.lengthSq() > 1) moveDir.normalize();
+
+      const walkSpeed = 3.6;
+      const damping = 10.0;
+
+      velocity.x += (moveDir.x * walkSpeed - velocity.x) * Math.min(1, damping * delta);
+      velocity.z += (moveDir.z * walkSpeed - velocity.z) * Math.min(1, damping * delta);
+
+      const nextPosX = camera.position.clone();
+      nextPosX.x += velocity.x * delta;
+      if (!checkCollision(nextPosX)) {
+        camera.position.x = nextPosX.x;
+      } else {
+        velocity.x = 0;
+      }
+
+      const nextPosZ = camera.position.clone();
+      nextPosZ.z += velocity.z * delta;
+      if (!checkCollision(nextPosZ)) {
+        camera.position.z = nextPosZ.z;
+      } else {
+        velocity.z = 0;
+      }
+
+      const speed = Math.hypot(velocity.x, velocity.z);
+      if (speed > 0.15) {
+        walkTime += delta * speed * 2.4;
+        const bobOffset = Math.sin(walkTime) * 0.012;
+        camera.position.y = GALLERY_CONFIG.eyeHeight + bobOffset;
+      } else {
+        camera.position.y += (GALLERY_CONFIG.eyeHeight - camera.position.y) * Math.min(1, 8 * delta);
+      }
+    }
+
+    function updateArtworksAnimation(elapsed, delta) {
+      artworkObjects.forEach((item) => {
+        const microSway = Math.sin(elapsed * 0.6 + item.phase) * 0.0018;
+        item.unitGroup.position.y = item.baseY + microSway;
+        item.unitGroup.rotation.y = Math.sin(elapsed * 0.4 + item.phase) * 0.0025;
+
+        const currentScale = item.group.scale.x;
+        const nextScale = currentScale + (item.targetScale - currentScale) * Math.min(1, 10 * delta);
+        item.group.scale.setScalar(nextScale);
+
+        const currentOpacity = item.halo.material.opacity;
+        item.halo.material.opacity = currentOpacity + (item.targetHaloOpacity - currentOpacity) * Math.min(1, 10 * delta);
+      });
+
+      hangingPlants.forEach((plant) => {
+        plant.group.position.y = plant.baseY + Math.sin(elapsed * 0.55 + plant.phase) * 0.004;
+        plant.group.rotation.z = Math.sin(elapsed * 0.45 + plant.phase) * 0.008;
+        plant.group.rotation.x = Math.cos(elapsed * 0.4 + plant.phase) * 0.006;
+      });
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    });
+
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const delta = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.getElapsedTime();
+
+      updateMovement(delta);
+      updateHoverVisuals();
+      updateArtworksAnimation(elapsed, delta);
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      animate();
+    };
+  </script>
+</body>
+</html>
